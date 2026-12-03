@@ -154,7 +154,8 @@ try {
   await check(base,'/api/stripe/webhook',[405]);
   await check(base,'/api/businesses/nearby',[503],/COMING_SOON/,{method:'POST',headers:{'Content-Type':'application/json','Origin':base},body:'{}'});
   await check(base,'/release-verification-missing-page',[404],/Coming soon/);
-  await policyCheck(base,'/',{mic:true,geo:false,loopback:true});
+  // Anonymous probe: the loopback model origin is owner-only (verified session).
+  await policyCheck(base,'/',{mic:true,geo:false,loopback:false});
   await policyCheck(base,'/partners.html',{mic:false,geo:true,loopback:false});
   for(const path of ['/pay.html','/oakpay-app.html','/progress.html','/operations.html','/quote.html','/contact.html','/marketplace.html'])
     await policyCheck(base,path,{mic:false,geo:false,loopback:false});

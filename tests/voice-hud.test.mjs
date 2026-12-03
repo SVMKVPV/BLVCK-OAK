@@ -114,7 +114,8 @@ test('HUD is on the home page only and the CSP allows exactly the loopback model
   // SAM-64: mic + loopback are granted only on the home page by the edge function.
   const { policyFor } = await import('../netlify/edge-functions/security-policy.mjs');
   assert.match(policyFor('/').permissions, /microphone=\(self\)/);
-  assert.match(policyFor('/').csp, /connect-src 'self' http:\/\/127\.0\.0\.1:11434 /);
+  assert.doesNotMatch(policyFor('/').csp, /127\.0\.0\.1/, 'anonymous visitors never get the loopback origin');
+  assert.match(policyFor('/', { owner: true }).csp, /connect-src 'self' http:\/\/127\.0\.0\.1:11434 /);
   assert.doesNotMatch(toml, /microphone=\(self\)/);
   assert.doesNotMatch(toml, /script-src[^;]*'unsafe-inline'/);
   assert.match(await read('index.html'), /<script type="module" src="voice-hud\.js"><\/script>/);
