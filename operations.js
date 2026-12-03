@@ -24,7 +24,7 @@ async function api(path = '', body) {
 function denyAccess(error) {
   snapshot = null; currentLead = null; loadVersion++;
   document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
-  ['#lead-form', '#new-lead-form'].forEach(selector => $(selector).reset());
+  ['#lead-form', '#new-lead-form', '#crm-export-form'].forEach(selector => $(selector).reset());
   ['#draft-subject', '#draft-body'].forEach(selector => { $(selector).value = ''; });
   ['#metrics', '#action-queue', '#lead-list', '#stage-report', '#configuration', '#lead-title', '#lead-contact', '#original-enquiry', '#booking-details', '#suggested-action', '#suggested-date', '#followup-note', '#report-coverage'].forEach(selector => $(selector).replaceChildren());
   $('#email-draft').removeAttribute('href'); $('#create-quote').removeAttribute('href');
@@ -226,3 +226,26 @@ $('#new-lead-form').addEventListener('submit', async event => {
 setInterval(() => { if (!document.hidden && !pending && !document.querySelector('dialog[open]') && snapshot) load(); }, 60000);
 window.addEventListener('pageshow', event => { if (event.persisted) load(); });
 load();
+
+// SAM-89: encrypted export for the desktop CRM. The passphrase goes to the owner-only
+// endpoint over HTTPS once and is cleared from the form straight away.
+$('#crm-export-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const passphrase = form.elements.passphrase.value;
+  form.reset();
+  status('#crm-export-status', 'Encrypting…');
+  try {
+    const data = await api('', { action: 'export_crm', passphrase });
+    const blob = new Blob([JSON.stringify(data.file)], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `blvckoak-crm-export-${new Date().toISOString().slice(0, 10)}.boexport`;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    status('#crm-export-status', data.message);
+  } catch (error) {
+    if (error.status === 401 || error.status === 403) return denyAccess(error);
+    status('#crm-export-status', error.message, true);
+  }
+});
