@@ -111,8 +111,12 @@ test('the Ask Hermes control is hidden until the server confirms the owner, and 
 
 test('HUD is on the home page only and the CSP allows exactly the loopback model origin', async () => {
   const toml = await read('netlify.toml');
-  assert.match(toml, /microphone=\(self\)/);
-  assert.match(toml, /connect-src 'self' http:\/\/127\.0\.0\.1:11434 /);
+  // SAM-64: mic + loopback are granted only on the home page by the edge function.
+  const { policyFor } = await import('../netlify/edge-functions/security-policy.mjs');
+  assert.match(policyFor('/').permissions, /microphone=\(self\)/);
+  assert.doesNotMatch(policyFor('/').csp, /127\.0\.0\.1/, 'anonymous visitors never get the loopback origin');
+  assert.match(policyFor('/', { owner: true }).csp, /connect-src 'self' http:\/\/127\.0\.0\.1:11434 /);
+  assert.doesNotMatch(toml, /microphone=\(self\)/);
   assert.doesNotMatch(toml, /script-src[^;]*'unsafe-inline'/);
   assert.match(await read('index.html'), /<script type="module" src="voice-hud\.js"><\/script>/);
   for (const page of ['pay.html', 'progress.html', 'oakpay-app.html', 'partners.html', 'operations.html', 'contact.html', 'quote.html']) {

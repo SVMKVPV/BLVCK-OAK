@@ -53,6 +53,20 @@ async function check(base,path,allowed,pattern,options={}) {
   if (!ok) throw new Error(`Unexpected deployed response for ${path}`);
   return text;
 }
+// SAM-64: each response must carry exactly one capability policy, scoped by page.
+async function policyCheck(base,path,{mic,geo,loopback},options={}) {
+  const response = await request(base + path,options);
+  await response.body?.cancel();
+  const pp = response.headers.get('permissions-policy') || '';
+  const csp = response.headers.get('content-security-policy') || '';
+  const one = (value, key) => value.split(key).length === 2;
+  const ok = one(pp,'microphone=') && one(csp,'default-src') &&
+    pp.includes(`microphone=${mic ? '(self)' : '()'}`) && pp.includes(`geolocation=${geo ? '(self)' : '()'}`) &&
+    csp.includes('127.0.0.1:11434') === loopback;
+  result.checks.push({path,policy:true,ok});
+  console.log(`${ok ? 'PASS' : 'FAIL'} policy ${path}: ${pp}${loopback ? ' +loopback' : ''}`);
+  if (!ok) throw new Error(`Unexpected capability policy for ${path}: ${pp} | loopback=${csp.includes('127.0.0.1:11434')}`);
+}
 async function allHtml(directory) {
   const list=[];
   for (const entry of await readdir(directory,{withFileTypes:true})) {
@@ -140,6 +154,12 @@ try {
   await check(base,'/api/stripe/webhook',[405]);
   await check(base,'/api/businesses/nearby',[503],/COMING_SOON/,{method:'POST',headers:{'Content-Type':'application/json','Origin':base},body:'{}'});
   await check(base,'/release-verification-missing-page',[404],/Coming soon/);
+  // Anonymous probe: the loopback model origin is owner-only (verified session).
+  await policyCheck(base,'/',{mic:true,geo:false,loopback:false});
+  await policyCheck(base,'/partners.html',{mic:false,geo:true,loopback:false});
+  for(const path of ['/pay.html','/oakpay-app.html','/progress.html','/operations.html','/quote.html','/contact.html','/marketplace.html'])
+    await policyCheck(base,path,{mic:false,geo:false,loopback:false});
+  await policyCheck(base,'/api/contact',{mic:false,geo:false,loopback:false});
   await externalLinks();
   if(result.externalLinks.some(item=>item.confirmedBroken)) throw new Error('A confirmed broken or inaccessible external link needs a Coming soon treatment.');
   result.ok=true;
