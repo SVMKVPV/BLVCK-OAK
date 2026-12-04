@@ -25,7 +25,10 @@ async function deployment() {
       if (!response.ok) throw new Error(`Cannot read deployment status: ${response.status}`);
       const status = await response.json();
       for (const item of status.statuses || []) if (item.state === 'success' && item.context.includes('netlify') && trusted(item.target_url)) candidates.push(new URL(item.target_url).origin);
-      if (/^\d+$/.test(process.env.RELEASE_PR || '')) candidates.push(`https://deploy-preview-${process.env.RELEASE_PR}--blvckoak.netlify.app`);
+      // SAM-61: Netlify can serve a preview's files a few seconds before it reports the
+      // deploy as ready, while redirects are still being applied (the intermittent
+      // /marketplace 404). Only probe any preview host once Netlify says it is ready.
+      if (candidates.length && /^\d+$/.test(process.env.RELEASE_PR || '')) candidates.push(`https://deploy-preview-${process.env.RELEASE_PR}--blvckoak.netlify.app`);
     } else candidates.push('https://blvckoak.com.au');
     for (const candidate of [...new Set(candidates)]) {
       try {
