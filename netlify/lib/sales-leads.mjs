@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 import { scopedStoreName } from './referrals.mjs';
 import { readAutomation } from '../../operations-model.js';
+import { cleanConsent } from './consent.mjs';
 
 export const salesStore = () => getStore({ name: scopedStoreName('black-oak-sales'), consistency: 'strong' });
 export const leadIdPattern = /^[a-f0-9]{32}$/;
@@ -32,6 +33,7 @@ export function publicLead(lead) {
     followUpSentAt: lead.followUpSentAt || null,
     statusChangedAt: lead.statusChangedAt || lead.createdAt,
     automation: readAutomation(lead),
+    consent: cleanConsent(lead.consent),
   };
 }
 
@@ -67,6 +69,7 @@ export async function createSalesLead(input, store = salesStore(), now = new Dat
     followUpSentAt: null,
     statusChangedAt: now,
     automation: { revision: 0, followUpPaused: input.type === 'manual' },
+    consent: input.type === 'manual' ? null : cleanConsent(input.consent),
   };
 
   const reserved = await store.set(requestKey, id, { onlyIfNew: true });

@@ -5,6 +5,7 @@ import { enforcePublicQuota } from '../lib/public-rate-limit.mjs';
 import { verifyTurnstile } from '../lib/turnstile.mjs';
 import { json } from '../lib/referrals.mjs';
 import { createSalesLead } from '../lib/sales-leads.mjs';
+import { consentRecord } from '../lib/consent.mjs';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const sydneyClock = new Intl.DateTimeFormat('en-CA', {
@@ -54,7 +55,7 @@ export default async function handler(request, context) {
     if (name.length < 2 || !emailPattern.test(email)) return json({ error: 'Enter your name and a valid email address.' }, 400);
     if (!validSydneyBookingTime(preferredDate, preferredTime)) return json({ error: 'Choose a Sydney time between 8:00 am and 8:00 pm within the next six months.' }, 400);
     if (body.acceptedPrivacy !== true) return json({ error: 'Accept the privacy notice to continue.' }, 400);
-    const lead = await createSalesLead({ type: 'booking', requestId: body.requestId, name, email, company, phone, service: 'Free consultation', message, preferredDate, preferredTime });
+    const lead = await createSalesLead({ type: 'booking', requestId: body.requestId, name, email, company, phone, service: 'Free consultation', message, preferredDate, preferredTime, consent: consentRecord('booking') });
     const ownerEmail = getOwnerEmail();
     if (!ownerEmail) throw new Error('OWNER_EMAIL is not configured.');
     await sendEmail({

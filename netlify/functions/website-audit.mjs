@@ -8,6 +8,7 @@ import { enforcePublicQuota } from '../lib/public-rate-limit.mjs';
 import { verifyTurnstile } from '../lib/turnstile.mjs';
 import { json } from '../lib/referrals.mjs';
 import { createSalesLead } from '../lib/sales-leads.mjs';
+import { consentRecord } from '../lib/consent.mjs';
 import { isPrivateAddress, scoreWebsiteAudit } from '../lib/website-audit.mjs';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -82,7 +83,7 @@ export default async function handler(request, context) {
     if (body.acceptedPrivacy !== true) return json({ error: 'Accept the privacy notice to continue.' }, 400);
     const page = await fetchPublicPage(body.websiteUrl);
     const report = scoreWebsiteAudit(page.html, page.finalUrl, page.status);
-    const lead = await createSalesLead({ type: 'audit', requestId: body.requestId, name, email, company: body.company, websiteUrl: page.finalUrl, service: 'Free website audit', message: 'Requested an automated website audit.', auditScore: report.score, auditSummary: report.fixes });
+    const lead = await createSalesLead({ type: 'audit', requestId: body.requestId, name, email, company: body.company, websiteUrl: page.finalUrl, service: 'Free website audit', message: 'Requested an automated website audit.', auditScore: report.score, auditSummary: report.fixes, consent: consentRecord('audit') });
     const ownerEmail = getOwnerEmail();
     if (ownerEmail) await sendEmail({
       to: ownerEmail,

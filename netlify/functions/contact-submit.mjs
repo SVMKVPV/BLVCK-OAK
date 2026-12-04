@@ -5,6 +5,7 @@ import { enforcePublicQuota } from '../lib/public-rate-limit.mjs';
 import { verifyTurnstile } from '../lib/turnstile.mjs';
 import { json } from '../lib/referrals.mjs';
 import { createSalesLead } from '../lib/sales-leads.mjs';
+import { consentRecord } from '../lib/consent.mjs';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const requestIdPattern = /^[A-Za-z0-9-]{16,80}$/;
@@ -60,6 +61,7 @@ export default async function handler(request, context) {
       company,
       service,
       message,
+      consent: consentRecord('contact'),
     });
 
     await sendEmail({

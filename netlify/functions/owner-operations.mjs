@@ -3,6 +3,7 @@ import { assertCsrf, clientError, hash, PortalError, portalStore, readBody, requ
 import { createSalesLead, leadIdPattern, listSalesLeads, publicLead, salesStore } from '../lib/sales-leads.mjs';
 import { saveLeadOperations } from '../lib/owner-operations.mjs';
 import { leadWorkflow, operationsSnapshot } from '../../operations-model.js';
+import { buildCrmExport } from '../lib/crm-export.mjs';
 
 export function createOperationsHandler(dependencies = {}) {
   const { getPortalStore = portalStore, authenticate = requireAccount, getSalesStore = salesStore, listLeads = listSalesLeads, createLead = createSalesLead, saveLead = saveLeadOperations, env = runtimeEnv, now = Date.now } = dependencies;
@@ -32,6 +33,13 @@ export function createOperationsHandler(dependencies = {}) {
       if (['save_lead', 'log_contact'].includes(body.action)) {
         const lead = await saveLead(store, body, auth.account.id, now());
         return json({ lead: { ...lead, workflow: leadWorkflow(lead, now()) } });
+      }
+      if (body.action === 'export_crm') {
+        // SAM-89: owner-only encrypted export. The passphrase is used once and never stored or logged.
+        if (typeof body.passphrase !== 'string' || body.passphrase.length < 12 || body.passphrase.length > 200) throw new PortalError('Use a passphrase of at least 12 characters.');
+        const leads = await listLeads(250, store);
+        const result = await buildCrmExport(leads, body.passphrase, { now: () => new Date(now()).toISOString() });
+        return json({ ...result, message: `Exported ${result.counts.included} enquiries. ${result.counts.skippedNoConsent} older or manual leads without recorded consent were left out.` });
       }
       if (body.action === 'create_lead') {
         const name = typeof body.name === 'string' ? body.name.trim() : '';
