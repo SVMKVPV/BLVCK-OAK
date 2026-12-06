@@ -123,3 +123,30 @@ test('HUD is on the home page only and the CSP allows exactly the loopback model
     assert.doesNotMatch(await read(page), /voice-hud/, `${page} must not load the voice HUD`);
   }
 });
+
+test('HUD models are a fixed allowlist; local is the default and anything else falls back to it', async () => {
+  const { HUD_MODELS, hudModel, buildOllamaRequest: build, OLLAMA_MODEL } = await import('../voice-hud-core.js');
+  assert.deepEqual(Object.keys(HUD_MODELS), ['local', 'kimi']);
+  assert.equal(build('hi').model, OLLAMA_MODEL);
+  assert.equal(build('hi', 'kimi').model, 'kimi-k3.1-pro:cloud');
+  for (const bad of ['http://evil.example', '__proto__', 'constructor', 'toString', '', undefined, 'gpt']) {
+    assert.equal(build('hi', bad).model, OLLAMA_MODEL, String(bad));
+    assert.equal(hudModel(bad), HUD_MODELS.local);
+  }
+});
+
+test('cloud model request adds only a short think setting; still no tools, format or images', async () => {
+  const { buildOllamaRequest: build } = await import('../voice-hud-core.js');
+  const request = build('hello', 'kimi');
+  assert.deepEqual(Object.keys(request).sort(), ['keep_alive', 'messages', 'model', 'options', 'stream', 'think']);
+  assert.equal(request.think, 'low');
+  assert.equal(request.stream, false);
+  assert.match(request.messages[1].content, /<untrusted_user_speech>/);
+});
+
+test('HUD never stores the model choice and warns before cloud use', async () => {
+  const hud = await read('voice-hud.js');
+  assert.doesNotMatch(hud, /localStorage\.|sessionStorage\.|document\.cookie\s*=/);
+  assert.match(hud, /leaves this PC/);
+  assert.match(hud, /fetch\(OLLAMA_CHAT_URL/, 'only the fixed loopback endpoint is called');
+});
