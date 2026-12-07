@@ -25,7 +25,7 @@ for (const file of [
   'portfolio.js','quote-builder.js','audit.html','book.html','ai-generator.html','ai-generator.css','ai-generator.js','sales-config.js','sales.js',
   'oakpay.html','oakpay-app.html','oakpay.css','oakpay-app.js',
   'automation.html','automation.css','automation.js','automation-catalog.js','automation-estimate.js','automation-render.js',
-  'robots.txt','sitemap.xml','favicon.ico','favicon.svg','apple-touch-icon.png','android-chrome-192x192.png','android-chrome-512x512.png','site.webmanifest'
+  'robots.txt','sitemap.xml','llms.txt','favicon.ico','favicon.svg','apple-touch-icon.png','android-chrome-192x192.png','android-chrome-512x512.png','site.webmanifest'
 ]) {
   await cp(resolve(root, file), resolve(output, file));
 }
