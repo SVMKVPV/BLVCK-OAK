@@ -10,7 +10,7 @@
 //    browser can, and the browser's online speech service needs an explicit click first.
 import * as THREE from './vendor/three.module.min.js';
 import {
-  OLLAMA_CHAT_URL, MAX_RESPONSE_BYTES, REQUEST_TIMEOUT_MS,
+  OLLAMA_CHAT_URL, MAX_RESPONSE_BYTES, HUD_MODELS, DEFAULT_HUD_MODEL, hudModel,
   buildOllamaRequest, extractReply, createRateGate, normaliseInput,
 } from './voice-hud-core.js';
 
@@ -186,12 +186,28 @@ function mount() {
 
   // Owner-only Ask Hermes. Built only after the server confirms the signed-in owner.
   const ownerBox = el('div', 'vhud-owner'); ownerBox.hidden = true;
-  const ownerLabel = el('label', '', 'ASK HERMES (LOCAL OLLAMA)'); ownerLabel.htmlFor = 'vhud-ask';
+  const ownerLabel = el('label', '', 'ASK HERMES (OLLAMA)'); ownerLabel.htmlFor = 'vhud-ask';
+  // Model choice: only the two models fixed in voice-hud-core.js. Not stored; every visit starts local.
+  let modelChoice = DEFAULT_HUD_MODEL;
+  const modelLabel = el('label', '', 'MODEL'); modelLabel.htmlFor = 'vhud-model';
+  const modelSelect = document.createElement('select'); modelSelect.id = 'vhud-model';
+  for (const [key, model] of Object.entries(HUD_MODELS)) {
+    const option = document.createElement('option'); option.value = key; option.textContent = model.label;
+    modelSelect.appendChild(option);
+  }
+  const modelNote = el('p', 'vhud-fine', '');
+  const updateModelNote = () => {
+    modelNote.textContent = hudModel(modelChoice).cloud
+      ? 'Cloud: what you send leaves this PC for Ollama\'s servers and uses your Ollama credits. Needs Ollama signed in.'
+      : 'Local: stays on this PC.';
+  };
+  modelSelect.addEventListener('change', () => { modelChoice = Object.hasOwn(HUD_MODELS, modelSelect.value) ? modelSelect.value : DEFAULT_HUD_MODEL; updateModelNote(); });
+  updateModelNote();
   const ask = document.createElement('textarea'); ask.id = 'vhud-ask'; ask.maxLength = 400; ask.rows = 2;
   ask.setAttribute('autocomplete', 'off'); ask.setAttribute('spellcheck', 'true');
   const sendBtn = button('Send to Hermes', () => sendToHermes(ask.value));
   const sendCapBtn = button('Send last thing I said', () => { if (lastCaption) sendToHermes(lastCaption); });
-  ownerBox.append(ownerLabel, ask, sendBtn, sendCapBtn);
+  ownerBox.append(modelLabel, modelSelect, modelNote, ownerLabel, ask, sendBtn, sendCapBtn);
 
   body.append(bars, stateEl, row, capBtn, log, notice, error, ownerBox, fine);
   panel.append(head, orb, body);
@@ -330,14 +346,15 @@ function mount() {
   async function sendToHermes(raw) {
     showError('');
     if (!isOwner) return; // defence in depth: the control is hidden for everyone else
-    const body = buildOllamaRequest(raw);
+    const model = hudModel(modelChoice);
+    const body = buildOllamaRequest(raw, modelChoice);
     if (!body) { showError('Type something to send.'); return; }
     const entry = gate.tryEnter();
     if (!entry.ok) { showError(entry.reason === 'limit' ? 'Too many requests this minute. Wait a moment.' : 'Hermes is still busy. Wait a moment.'); return; }
     logLine(`You: ${normaliseInput(raw)}`);
     setState('thinking');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), model.timeoutMs);
     try {
       const response = await fetch(OLLAMA_CHAT_URL, {
         method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
@@ -352,7 +369,9 @@ function mount() {
       speak(reply); // spoken aloud, never executed
     } catch {
       setState(micOn ? 'listening' : 'standby');
-      showError('Ollama did not answer. Start Ollama, load the model, and allow this site with OLLAMA_ORIGINS.');
+      showError(model.cloud
+        ? 'Kimi did not answer. Check Ollama is running and signed in, Cloud is on in its settings, and this site is allowed with OLLAMA_ORIGINS.'
+        : 'Ollama did not answer. Start Ollama, load the model, and allow this site with OLLAMA_ORIGINS.');
     } finally {
       clearTimeout(timer); gate.leave();
     }

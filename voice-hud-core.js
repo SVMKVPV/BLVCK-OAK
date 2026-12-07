@@ -10,6 +10,18 @@
 export const OLLAMA_CHAT_URL = 'http://127.0.0.1:11434/api/chat';
 export const OLLAMA_MODEL = 'qwen2.5-coder:3b';
 
+// The only models the HUD can ask for, chosen by the signed-in owner. Fixed in code like the
+// endpoint above. Local is the default and stays on this PC. Cloud models are run by Ollama's
+// servers through the owner's signed-in local Ollama, so what is said leaves the PC.
+export const HUD_MODELS = Object.freeze({
+  local: Object.freeze({ id: OLLAMA_MODEL, label: 'Qwen 2.5 Coder 3B · local, private', cloud: false, timeoutMs: 30000, numPredict: 160 }),
+  kimi: Object.freeze({ id: 'kimi-k3.1-pro:cloud', label: 'Kimi K3.1 Pro · Ollama cloud (paid)', cloud: true, timeoutMs: 90000, numPredict: 1200 }),
+});
+export const DEFAULT_HUD_MODEL = 'local';
+export function hudModel(choice) {
+  return Object.prototype.hasOwnProperty.call(HUD_MODELS, choice) ? HUD_MODELS[choice] : HUD_MODELS[DEFAULT_HUD_MODEL];
+}
+
 export const MAX_INPUT_CHARS = 400;
 export const MAX_REPLY_CHARS = 600;
 export const MAX_RESPONSE_BYTES = 20000;
@@ -43,20 +55,25 @@ export function wrapUntrusted(text) {
   return `<untrusted_user_speech>\n${text.replace(/[<>]/g, '')}\n</untrusted_user_speech>`;
 }
 
-export function buildOllamaRequest(raw, model = OLLAMA_MODEL) {
+export function buildOllamaRequest(raw, choice = DEFAULT_HUD_MODEL) {
   const text = normaliseInput(raw);
   if (!text) return null;
-  return {
-    model,
+  const model = hudModel(choice);
+  const request = {
+    model: model.id,
     stream: false,
     // No `tools`, no `format`, no images: the model cannot be asked to call anything.
     messages: [
       { role: 'system', content: SYSTEM_POLICY },
       { role: 'user', content: wrapUntrusted(text) },
     ],
-    options: { temperature: 0.3, num_predict: 160 },
+    options: { temperature: 0.3, num_predict: model.numPredict },
     keep_alive: '5m',
   };
+  // Reasoning cloud models think before answering; keep that short for a voice reply.
+  // Only message.content is ever read back, never the thinking text.
+  if (model.cloud) request.think = 'low';
+  return request;
 }
 
 // Reads only `message.content` and only when it is a string. Everything else in the response
